@@ -145,3 +145,4 @@ class Hit:
     score: float
     source: str = ""  # which retriever produced it: "dense", "bm25", "hybrid", ...
     rank: int = 0
+    ranks: dict[str, int] = field(default_factory=dict)  # rank per retriever that found it

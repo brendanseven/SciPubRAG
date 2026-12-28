@@ -71,6 +71,17 @@ class IndexConfig:
 
 
 @dataclass
+class RetrievalConfig:
+    mode: str = "hybrid"
+    k: int = 8
+    dense_weight: float = 1.0
+    bm25_weight: float = 1.0
+    rrf_k: int = 60
+    candidates: int = 30
+    max_per_doc: int = 0
+
+
+@dataclass
 class Config:
     paths: PathsConfig = field(default_factory=PathsConfig)
     loader: LoaderConfig = field(default_factory=LoaderConfig)
@@ -80,6 +91,7 @@ class Config:
     embedding: EmbeddingConfig = field(default_factory=EmbeddingConfig)
     store: StoreConfig = field(default_factory=StoreConfig)
     index: IndexConfig = field(default_factory=IndexConfig)
+    retrieval: RetrievalConfig = field(default_factory=RetrievalConfig)
 
     @property
     def index_path(self) -> Path:

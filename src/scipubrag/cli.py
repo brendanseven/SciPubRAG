@@ -2,7 +2,7 @@
 
     scipubrag ingest                      parse + chunk + index in one go
     scipubrag extract | parse | chunk | index
-    scipubrag search "What dataset did they use?" [-k 5] [--mode both] [--doc smith2021]
+    scipubrag search "What dataset did they use?" [-k 5] [--mode dense|bm25|hybrid|both] [--doc ID]
     scipubrag info                        show the current index manifest
     scipubrag config                      print the effective configuration
 
@@ -22,6 +22,7 @@ from pathlib import Path
 from scipubrag import pipeline
 from scipubrag.config import Config, load_config
 from scipubrag.index import Index
+from scipubrag.retrieval import MODES, get_retriever
 from scipubrag.types import Chunk, Document
 
 DEFAULT_CONFIG = Path("config/default.toml")
@@ -105,14 +106,14 @@ def cmd_search(cfg: Config, args) -> int:
     where = {"doc_id": args.doc} if args.doc else None
     modes = ["dense", "bm25"] if args.mode == "both" else [args.mode]
     for mode in modes:
-        hits = (index.dense_search if mode == "dense" else index.keyword_search)(
-            args.question, args.k, where)
+        hits = get_retriever(cfg.retrieval, index, mode).retrieve(args.question, args.k, where)
         print(f"\n--- {mode} (top {args.k}) ---")
         if not hits:
             print("  (no results)")
         for h in hits:
             preview = h.chunk.text.replace("\n", " ")[:args.preview]
-            print(f"{h.rank:>2}. {h.score:7.3f}  {h.chunk.chunk_id}\n"
+            found_by = " ".join(f"{name}#{r}" for name, r in h.ranks.items())
+            print(f"{h.rank:>2}. {h.score:7.4f}  {h.chunk.chunk_id}  ({found_by})\n"
                   f"    [{h.chunk.citation()}]\n    {preview}...")
     return 0
 
@@ -157,7 +158,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("search", help="smoke-test retrieval")
     p.add_argument("question")
     p.add_argument("-k", type=int, default=5)
-    p.add_argument("--mode", choices=["dense", "bm25", "both"], default="both")
+    p.add_argument("--mode", choices=[*MODES, "both"], default="both",
+                   help="both = dense and bm25 side by side")
     p.add_argument("--doc", help="only search this doc_id")
     p.add_argument("--preview", type=int, default=160, help="characters of text to show")
     p.set_defaults(func=cmd_search)

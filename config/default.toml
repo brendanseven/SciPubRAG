@@ -46,3 +46,12 @@ backend = "numpy"                  # "numpy" | "chroma"
 
 [index]
 name = "default"                   # index/<name>/; use different names to compare settings
+
+[retrieval]
+mode = "hybrid"                    # "dense" | "bm25" | "hybrid" (reciprocal rank fusion)
+k = 8                              # hits passed on to the LLM
+dense_weight = 1.0                 # hybrid: RRF weight per retriever; 0 drops that retriever
+bm25_weight = 1.0
+rrf_k = 60                         # hybrid: score = sum weight / (rrf_k + rank)
+candidates = 30                    # hybrid: hits fetched from each retriever before fusing
+max_per_doc = 0                    # hybrid: cap hits from one document (0 = no cap)

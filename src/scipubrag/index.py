@@ -147,7 +147,7 @@ class Index:
         return self._bm25
 
     def _hits(self, scored: list[ScoredId], source: str) -> list[Hit]:
-        return [Hit(self._by_id[s.id], s.score, source, rank) for rank, s in
+        return [Hit(self._by_id[s.id], s.score, source, rank, {source: rank}) for rank, s in
                 enumerate(scored, start=1) if s.id in self._by_id]
 
     # -- primitive searches (retrievers in step 2 build on these) ------------
