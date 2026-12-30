@@ -3,6 +3,8 @@
     scipubrag ingest                      parse + chunk + index in one go
     scipubrag extract | parse | chunk | index
     scipubrag search "What dataset did they use?" [-k 5] [--mode dense|bm25|hybrid|both] [--doc ID]
+    scipubrag ask "How was PM2.5 measured?" [-k 8] [--doc ID] [--no-stream]
+    scipubrag chat                        ask questions in a loop
     scipubrag info                        show the current index manifest
     scipubrag config                      print the effective configuration
 
@@ -22,6 +24,7 @@ from pathlib import Path
 from scipubrag import pipeline
 from scipubrag.config import Config, load_config
 from scipubrag.index import Index
+from scipubrag.rag import RAG
 from scipubrag.retrieval import MODES, get_retriever
 from scipubrag.types import Chunk, Document
 
@@ -118,6 +121,49 @@ def cmd_search(cfg: Config, args) -> int:
     return 0
 
 
+def _print_answer(answer, streamed: bool) -> None:
+    print("" if streamed else answer.text)  # a streamed answer still needs its line ended
+    print()
+    if answer.sources:
+        print("Sources:")
+        for n, h in answer.sources.items():
+            print(f"  [{n}] {h.chunk.citation()}")
+    for w in answer.warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    t = answer.timings
+    print(f"({t['retrieval']:.1f}s retrieval, {t['generation']:.1f}s generation, "
+          f"{answer.prompt_tokens} prompt + {answer.completion_tokens} answer tokens)")
+
+
+def _ask_one(rag: RAG, question: str, args) -> None:
+    def on_token(piece: str) -> None:
+        print(piece, end="", flush=True)
+
+    where = {"doc_id": args.doc} if args.doc else None
+    stream = not args.no_stream
+    answer = rag.ask(question, where, args.k, on_token if stream else None)
+    _print_answer(answer, stream)
+
+
+def cmd_ask(cfg: Config, args) -> int:
+    _ask_one(RAG.from_config(cfg), args.question, args)
+    return 0
+
+
+def cmd_chat(cfg: Config, args) -> int:
+    rag = RAG.from_config(cfg)
+    print("Each question is answered on its own (no history). Empty line or Ctrl-D quits.")
+    while True:
+        try:
+            question = input("\n> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+        if not question:
+            return 0
+        _ask_one(rag, question, args)
+
+
 def cmd_info(cfg: Config, args) -> int:
     path = cfg.index_path / "manifest.json"
     if not path.exists():
@@ -163,6 +209,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--doc", help="only search this doc_id")
     p.add_argument("--preview", type=int, default=160, help="characters of text to show")
     p.set_defaults(func=cmd_search)
+
+    for name, func, help_ in [("ask", cmd_ask, "answer a question with cited sources"),
+                              ("chat", cmd_chat, "ask questions in a loop (no history)")]:
+        p = sub.add_parser(name, help=help_)
+        if name == "ask":
+            p.add_argument("question")
+        p.add_argument("-k", type=int, help="sources to retrieve (default: retrieval.k)")
+        p.add_argument("--doc", help="only use this doc_id")
+        p.add_argument("--no-stream", action="store_true", help="print the answer when done")
+        p.set_defaults(func=func)
 
     sub.add_parser("info", help="show index manifest").set_defaults(func=cmd_info)
     sub.add_parser("config", help="print effective config").set_defaults(func=cmd_config)

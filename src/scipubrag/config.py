@@ -82,6 +82,20 @@ class RetrievalConfig:
 
 
 @dataclass
+class GenerationConfig:
+    provider: str = "ollama"
+    model: str = "qwen3:8b"
+    host: str = "http://localhost:11434"
+    num_ctx: int = 8192
+    num_predict: int = 1024
+    temperature: float = 0.0
+    seed: int = 42
+    think: bool = False
+    timeout: int = 300
+    budget_margin: float = 0.15
+
+
+@dataclass
 class Config:
     paths: PathsConfig = field(default_factory=PathsConfig)
     loader: LoaderConfig = field(default_factory=LoaderConfig)
@@ -92,6 +106,7 @@ class Config:
     store: StoreConfig = field(default_factory=StoreConfig)
     index: IndexConfig = field(default_factory=IndexConfig)
     retrieval: RetrievalConfig = field(default_factory=RetrievalConfig)
+    generation: GenerationConfig = field(default_factory=GenerationConfig)
 
     @property
     def index_path(self) -> Path:

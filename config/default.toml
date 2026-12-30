@@ -55,3 +55,15 @@ bm25_weight = 1.0
 rrf_k = 60                         # hybrid: score = sum weight / (rrf_k + rank)
 candidates = 30                    # hybrid: hits fetched from each retriever before fusing
 max_per_doc = 0                    # hybrid: cap hits from one document (0 = no cap)
+
+[generation]
+provider = "ollama"                # "ollama" | "fake" (fixed reply, for tests/offline)
+model = "qwen3:8b"
+host = "http://localhost:11434"
+num_ctx = 8192                     # sent explicitly: Ollama silently truncates longer prompts
+num_predict = 1024                 # max answer tokens; reserved in the prompt budget
+temperature = 0.0                  # 0 + fixed seed = repeatable eval runs
+seed = 42
+think = false                      # qwen3 thinking mode; slower, compare in step 3
+timeout = 300
+budget_margin = 0.15               # extra room because our token counts are estimates
