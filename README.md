@@ -8,7 +8,7 @@ parsing and [Ollama](https://ollama.com) for embeddings and generation.
 
 The pipeline can be reused for other corpora by swapping the loader.
 
-**Status (WIP):** Ingestion and hybrid retrieval complete. Currently adding generation (LLM answers with citations).
+**Status (WIP):** Ingestion, hybrid retrieval and cited answers (`scipubrag ask`) complete. Next: the evaluation harness.
 
 ## Architecture
 
@@ -30,6 +30,7 @@ The pipeline can be reused for other corpora by swapping the loader.
 | Vector store | `VectorStore` | `NumpyStore` (exact search, default), `ChromaStore` (optional) |
 | Keyword search | | `BM25Index` |
 | Retrieval | `Retriever` | `DenseRetriever`, `BM25Retriever`, `HybridRetriever` (reciprocal rank fusion) |
+| Generation | `LLM` | `OllamaLLM` (streamed `/api/chat`), `FakeLLM` (tests) |
 
 Each stage writes its output to disk, so it can be inspected and later stages re-run on
 their own.
@@ -50,6 +51,10 @@ scipubrag ingest
 
 # 4. Smoke-test retrieval
 scipubrag search "What dataset did they use?"
+
+# 5. Ask questions (needs a chat model: ollama pull qwen3:8b)
+scipubrag ask "What dataset did they use?"
+scipubrag chat
 ```
 
 ## Configuration
@@ -76,6 +81,8 @@ fingerprint of the chunks, so an unchanged index is never re-embedded and result
 | `scipubrag index` | Embed and store in `index/<name>/` |
 | `scipubrag ingest` | All of the above |
 | `scipubrag search "..."` | Dense and BM25 results side by side; `--mode dense\|bm25\|hybrid` for one list |
+| `scipubrag ask "..."` | Answer with `[n]` citations and a Sources list; `--no-stream`, `--doc ID`, `-k N` |
+| `scipubrag chat` | Ask in a loop; each question is answered on its own (no history) |
 | `scipubrag info` / `config` | Show index manifest / effective config |
 
 ## Using it as a library
@@ -94,6 +101,12 @@ from scipubrag.retrieval import get_retriever
 cfg = load_config("config/default.toml")
 for hit in get_retriever(cfg.retrieval, index).retrieve("How was nitrogen measured?", k=5):
     print(hit.ranks, hit.chunk.citation())
+
+# Full RAG: retrieve, prompt, generate, check citations
+from scipubrag.rag import RAG
+
+answer = RAG.from_config(cfg).ask("How was nitrogen measured?")
+print(answer.text, answer.sources, answer.warnings)
 ```
 
 To add a new kind of source, subclass `scipubrag.loaders.Loader` and implement `load(path)`.
@@ -110,6 +123,13 @@ To add a new kind of source, subclass `scipubrag.loaders.Loader` and implement `
   exact terms (gene names, "PM2.5", acronyms) that embeddings blur. RRF (`sum weight / (60 + rank)`)
   fuses the two by rank, so cosine and BM25 scores never need normalising. Each hit records the
   rank every retriever gave it, so the evaluation can show what each one contributes.
+- **Grounded answers that can be checked:** Sources are numbered in the prompt and the model must
+  cite them as `[n]`; citations are parsed afterwards and invalid or missing ones become warnings.
+  Unanswerable questions get one fixed refusal sentence, so refusals can be counted exactly.
+- **The prompt never overflows silently:** `num_ctx` is sent explicitly (Ollama otherwise truncates
+  without an error), sources are added whole until the estimated size plus a 15% margin and the
+  answer budget would exceed it, and any source left out is reported.
+- **Repeatable generation:** `temperature = 0` and a fixed seed, so evaluation runs can be compared.
 - **One filter language:** `where` filters (`$eq $ne $in $nin $gt $gte $lt $lte`) work the
   same across backends and BM25.
 - **Few dependencies:** The core needs only `numpy` and `rank_bm25`; HTTP clients for GROBID and
